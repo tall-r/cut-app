@@ -27,9 +27,16 @@ dotnet run --project Cut.Web
 dotnet test
 ```
 
+## Версия
+
+Версия приложения задаётся в одном месте — `Directory.Build.props` (`<Version>`).
+Она отображается в подвале страниц и используется в тегах Docker-образов
+(workflow собирает образы с тегом версии, например `1.0.0`, и `latest`).
+
 ## Docker
 
 ```bash
-docker build -f docker/Dockerfile -t cut-app .
-docker run --rm -p 8080:80 cut-app
+VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)
+docker build -f docker/Dockerfile --build-arg APP_VERSION="$VERSION" -t cut-app:"$VERSION" -t cut-app:latest .
+docker run --rm -p 8080:80 cut-app:"$VERSION"
 ```
