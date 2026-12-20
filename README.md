@@ -30,10 +30,20 @@ dotnet test
 ## Версия
 
 Версия приложения задаётся в одном месте — `Directory.Build.props` (`<Version>`).
-Она отображается в подвале страниц и используется в тегах Docker-образов
-(workflow собирает образы с тегом версии, например `1.0.0`, и `latest`).
+Она отображается в подвале страниц и используется в тегах Docker-образов.
 
 ## Docker
+
+Образы публикуются в GitHub Container Registry (`ghcr.io`):
+
+```text
+ghcr.io/tall-r/cut-app:1.0.0
+ghcr.io/tall-r/cut-app:latest
+ghcr.io/tall-r/cut-app:1.0.0-arm64
+ghcr.io/tall-r/cut-app:arm64
+```
+
+Сборка локально:
 
 ```bash
 VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)

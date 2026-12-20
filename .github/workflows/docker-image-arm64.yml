@@ -7,14 +7,13 @@ on:
 #  pull_request:
 #    branches: [ master ]
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    environment: Build_Arm64
-    env:
-      DOCKER_USERNAME: '${{ secrets.DOCKER_USERNAME }}'
-      DOCKER_PASSWORD: '${{ secrets.DOCKER_PASSWORD }}'
-      DOCKER_PLATFORM: 'linux/arm64'
 
     steps:
     - name: Checkout the code
@@ -30,26 +29,29 @@ jobs:
         fi
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    - name: Prepare
-      if: success()
-      id: prepare
-      run: |
-        echo "docker_platform=${DOCKER_PLATFORM}" >> "$GITHUB_OUTPUT"
+    - name: Log in to GitHub Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Docker Login
-      run: |
-        echo "${DOCKER_PASSWORD}" | docker login --username "${DOCKER_USERNAME}" --password-stdin
-
-    - name: Build the Docker image
-      if: success()
-      run: |
-        VERSION="${{ steps.version.outputs.version }}"
-        docker buildx build --platform "${DOCKER_PLATFORM}" --file docker/Dockerfile.arm64 \
-          --build-arg APP_VERSION="$VERSION" \
-          --tag kfilippov/cut:"${VERSION}-arm64" \
-          --tag kfilippov/cut:arm64 \
-          --tag kfilippov/cut:latest \
-          --output type=image,push=true .
+    - name: Build and push the Docker image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: docker/Dockerfile.arm64
+        platforms: linux/arm64
+        push: true
+        build-args: |
+          APP_VERSION=${{ steps.version.outputs.version }}
+        tags: |
+          ghcr.io/${{ github.repository }}:${{ steps.version.outputs.version }}-arm64
+          ghcr.io/${{ github.repository }}:arm64
+          ghcr.io/${{ github.repository }}:latest
