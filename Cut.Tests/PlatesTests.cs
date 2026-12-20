@@ -1,4 +1,5 @@
 using Cut.Data;
+using Cut.Data.Sheets;
 using Xunit;
 
 namespace Cut.Tests
@@ -98,6 +99,49 @@ namespace Cut.Tests
             var set = Assert.Single(result);
             Assert.Equal(100, set.PlankLength);
             Assert.Equal(2, set.Planks.Count);
+        }
+
+        [Fact]
+        public void BoardLayout_ReusesSingleRowSheetContainers_AndSortsCutsDescending()
+        {
+            var cfg = new Settings { BladeWidth = 3, MaxCutOff = 10, DefaultPlankLength = 100 };
+            // Входные длины специально не отсортированы.
+            var cuts = new[]
+            {
+                MakeCut(50, 100, 30, "small"),
+                MakeCut(50, 100, 60, "big"),
+                MakeCut(50, 100, 10, "tiny"),
+            };
+            var sheetCuts = cuts.Select(c => new SheetCut(c.Name, c.Length, 100)).ToList();
+            var sheetSize = new Size(100, 100);
+
+            var sheets = CutWorker.PrepareSingleRowSheets(sheetCuts, sheetSize, cfg);
+
+            Assert.Equal(2, sheets.Count);
+            Assert.All(sheets, s => Assert.Single(s.Rows));
+            Assert.All(sheets, s => Assert.Equal(sheetSize.Height, s.Rows[0].Size.Height));
+
+            var first = sheets[0].AllCuts().Select(c => c.Cut.Name).ToList();
+            Assert.Equal(new[] { "big", "small" }, first);
+            var second = sheets[1].AllCuts().Select(c => c.Cut.Name).ToList();
+            Assert.Equal(new[] { "tiny" }, second);
+        }
+
+        [Fact]
+        public void BoardWithCutoffLargerThanLength_PlacesCutsWithoutEmptyBoards()
+        {
+            var cfg = new Settings { BladeWidth = 3, MaxCutOff = 1000, DefaultPlankLength = 100 };
+            var cuts = new[]
+            {
+                MakeCut(50, 100, 60, "a"),
+                MakeCut(50, 100, 60, "b"),
+            };
+
+            var result = PlankUtils.GenerateCutList(cfg, new PlankLib(), cuts, out var invalid).ToList();
+
+            Assert.Empty(invalid);
+            Assert.Equal(2, Assert.Single(result).Planks.Count);
+            Assert.All(result.Single().Planks, p => Assert.Single(p.Cuts));
         }
 
         [Fact]

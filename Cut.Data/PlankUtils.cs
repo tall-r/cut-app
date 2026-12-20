@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
+using Cut.Data.Sheets;
 
 namespace Cut.Data
 {
@@ -10,10 +10,6 @@ namespace Cut.Data
 	{
 		public const int MaxTotalCuts = 100000;
 
-		public static bool Between(this int value, int min, int max) {
-			return ((value >= min) && (value <= max));
-		}
-		
 		public static List<PlankSet> GetPlankSets(IEnumerable<Cut> cuts, int plankLength){
 			var sizes = new List<Size>();
 			foreach(Cut c in cuts){
@@ -27,54 +23,6 @@ namespace Cut.Data
 			}
 			
 			return plankSets;
-		}
-		
-		public static IEnumerable<Cut> GetUnusedCuts(IEnumerable<Cut> cuts, Size plankSize, int minLen, int maxLen) {
-			return cuts
-					.Where(x => (x.Plank == null))
-					.Where(x => (x.PlankSize.Equals(plankSize)))
-					.Where(x => (x.Length.Between(minLen, maxLen)))
-					.OrderByDescending(x => x.Length);
-		}
-		
-		public static void CalculatePlankSet(Settings s, PlankSet plankSet, IEnumerable<Cut> cuts){
-			var allCuts = cuts as IList<Cut> ?? cuts.ToList();
-
-			while (true) {
-				var remaining = GetUnusedCuts(allCuts, plankSet.PlankSize, 1, plankSet.PlankLength).ToList();
-				if (remaining.Count == 0)
-					break;
-
-				Plank p = plankSet.AddPlank();
-				int safety = 0;
-
-				while (true) {
-					if (p.Cuts.Count > 0 && p.GetUnusedLength(s.BladeWidth) <= s.MaxCutOff)
-						break;
-
-					int available = p.GetAvailableLength(s.BladeWidth);
-					if (available <= 0)
-						break;
-
-					var cut = GetUnusedCuts(allCuts, plankSet.PlankSize, 1, available).FirstOrDefault();
-					if (cut == null)
-						break;
-
-					p.AddCut(cut);
-
-					// Защита от зацикливания на всякий случай: на одну доску не может попасть
-					// больше отрезков, чем помещается даже при нулевой длине.
-					if (++safety > plankSet.PlankLength + 1)
-						break;
-				}
-
-				if (p.Cuts.Count == 0)
-				{
-					// Сюда попасть не должны: если остались детали, первая обязана поместиться.
-					plankSet.Planks.Remove(p);
-					break;
-				}
-			}
 		}
 
 		public static int ResolvePlankLength(Settings cfg, PlankLib lib, Size plankSize)
@@ -119,8 +67,33 @@ namespace Cut.Data
 					if (libItem.Length > 0)
 						ps.PlankLength = libItem.Length;
 				}
-				
-				PlankUtils.CalculatePlankSet(cfg, ps, validCuts);
+
+				// Доска — это тот же лист, только с одной строкой: длина доски — ширина «листа»,
+				// сечение — его высота, а все детали имеют одинаковую высоту.
+				int rowHeight = ps.PlankSize.Height;
+				Size boardSheetSize = new Size(ps.PlankLength, rowHeight);
+
+				var sheetCuts = new List<SheetCut>();
+				var originalBySheetCut = new Dictionary<SheetCut, Cut>();
+				foreach (var cut in validCuts.Where(c => c.PlankSize.Equals(ps.PlankSize)))
+				{
+					var sheetCut = new SheetCut(cut.Name, cut.Length, rowHeight);
+					sheetCuts.Add(sheetCut);
+					originalBySheetCut[sheetCut] = cut;
+				}
+
+				var boards = CutWorker.PrepareSingleRowSheets(sheetCuts, boardSheetSize, cfg);
+				foreach (var board in boards)
+				{
+					var plank = ps.AddPlank();
+					foreach (var placed in board.AllCuts())
+					{
+						if (originalBySheetCut.TryGetValue(placed.Cut, out Cut original))
+						{
+							plank.AddCut(original);
+						}
+					}
+				}
 			}
 			
 			return plankSets;

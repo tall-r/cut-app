@@ -47,6 +47,61 @@ namespace Cut.Data.Sheets
         }
 
         /// <summary>
+        /// Раскладывает детали по «однострочным листам»: каждый лист — это одна строка
+        /// высотой во весь лист (модель доски/бруска). Все детали должны иметь одинаковую
+        /// высоту, равную высоте листа. Используется тот же контейнерный движок и тот же
+        /// учёт пропила, что и для обычных листов.
+        /// </summary>
+        public static IList<SheetContainer> PrepareSingleRowSheets(IList<SheetCut> cuts, Size sheetSize, Settings cfg)
+        {
+            var sheets = new List<SheetContainer>();
+            if (cuts == null || cuts.Count == 0 || sheetSize == null || cfg == null)
+                return sheets;
+
+            var validCuts = cuts
+                .Where(c => c != null && c.Size != null &&
+                            c.Size.Width <= sheetSize.Width &&
+                            c.Size.Height <= sheetSize.Height)
+                .ToList();
+            var usedCuts = new List<SheetCut>();
+
+            while (true)
+            {
+                var unused = validCuts.Except(usedCuts).ToList();
+                if (unused.Count == 0)
+                    break;
+
+                var sheet = new SheetContainer(sheetSize, cfg.BladeWidth);
+                var row = sheet.AddRow(sheetSize.Height);
+                if (row == null)
+                    break;
+
+                int before = usedCuts.Count;
+
+                // Классический жадный раскрой: сначала самые длинные детали.
+                foreach (var cut in unused.OrderByDescending(c => c.Size.Width))
+                {
+                    if (row.Containers.Count > 0 && row.IsFull(cfg.MaxCutOff))
+                        break;
+                    if (row.FreeWidth < cut.Size.Width)
+                        continue;
+
+                    row.Add(cut);
+                    usedCuts.Add(cut);
+                }
+
+                if (usedCuts.Count == before)
+                {
+                    // Защита от зацикливания: ни одна деталь не поместилась.
+                    break;
+                }
+                sheets.Add(sheet);
+            }
+
+            return sheets;
+        }
+
+        /// <summary>
         /// Возвращает детали, которые не помещаются на лист.
         /// При разрешённом повороте деталь допустима, если она помещается хотя бы в одной ориентации.
         /// </summary>
