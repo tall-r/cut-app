@@ -1,0 +1,134 @@
+@using System.Linq
+@using Cut.Data
+@using Cut.Data.Sheets
+@model SheetList
+@{
+    ViewData["Title"] = "Карта распила листов";
+    int sheetCount = 0;
+    int totalCuts = 0;
+    long totalCutArea = 0;
+    long totalSheetArea = 0;
+    double sheetArea = (double)Model.SheetSize.Width * Model.SheetSize.Height;
+}
+<div class="text-center no-print">
+    <p class="h2">@ViewData["Title"]</p>
+</div>
+<div class="no-print mb-3">
+    <a href="#sheets">Листы</a> |
+    <a href="#summary">Сводная таблица</a> |
+    <a href="#wrong">Неправильные детали</a>
+    <p class="info mb-1">Размеры листа (мм): @Model.SheetSize.Width x @Model.SheetSize.Height</p>
+    <p class="info mb-1">Толщина пропила: @Model.BladeWidth мм; максимально допустимый остаток: @Model.MaxCutOff мм</p>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">Печать</button>
+    <a class="btn btn-sm btn-outline-secondary" asp-controller="Sheets" asp-action="Index">Другой расчёт</a>
+</div>
+
+<div class="text-left">
+    <a name="sheets"></a>
+    <p class="h3">Листы</p>
+    @if (Model.Sheets == null || !Model.Sheets.Any())
+    {
+        <p class="text-muted">Нет листов для отображения.</p>
+    }
+    else
+    {
+        <div class="container px-0">
+        @foreach (var s in Model.Sheets)
+        {
+            sheetCount++;
+            int cutsOnSheet = s.CutsCount;
+            long cutArea = s.CutsArea;
+            double utilization = sheetArea > 0 ? cutArea * 100.0 / sheetArea : 0;
+            totalCuts += cutsOnSheet;
+            totalCutArea += cutArea;
+            totalSheetArea += (long)s.Size.Width * s.Size.Height;
+            <div class="sheet-card mb-4">
+                <div class="sheet-card-header">
+                    <strong>Лист №@sheetCount</strong> — @s.Size.Width x @s.Size.Height мм,
+                    деталей: @cutsOnSheet, заполнение: @utilization.ToString("0.0")%
+                </div>
+                <svg class="sheet-svg" viewBox="0 0 @s.Size.Width @s.Size.Height" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Карта распила листа №@sheetCount">
+                    @await Html.PartialAsync("_SheetSvg", new SheetRenderModel { Sheet = s, IsRoot = true })
+                </svg>
+            </div>
+        }
+        </div>
+    }
+</div>
+
+<div class="text-left">
+    <a name="summary"></a>
+    <p class="h3">Сводная таблица</p>
+    <table class="table table-sm table-bordered">
+        <thead>
+            <tr>
+                <th>Лист</th>
+                <th class="text-end">Размер, мм</th>
+                <th class="text-end">Деталей</th>
+                <th class="text-end">Площадь деталей, м²</th>
+                <th class="text-end">Заполнение, %</th>
+            </tr>
+        </thead>
+        <tbody>
+        @{
+            sheetCount = 0;
+        }
+        @foreach (var s in Model.Sheets ?? Enumerable.Empty<SheetContainer>())
+        {
+            sheetCount++;
+            int cutsOnSheet = s.CutsCount;
+            long cutArea = s.CutsArea;
+            double utilization = sheetArea > 0 ? cutArea * 100.0 / sheetArea : 0;
+            <tr>
+                <td>№@sheetCount</td>
+                <td class="text-end">@s.Size.Width x @s.Size.Height</td>
+                <td class="text-end">@cutsOnSheet</td>
+                <td class="text-end">@((cutArea / 1_000_000.0).ToString("0.000"))</td>
+                <td class="text-end">@utilization.ToString("0.0")</td>
+            </tr>
+        }
+        </tbody>
+        <tfoot>
+            <tr class="fw-bold">
+                <td>Итого: @sheetCount</td>
+                <td class="text-end">@((totalSheetArea / 1_000_000.0).ToString("0.000")) м²</td>
+                <td class="text-end">@totalCuts</td>
+                <td class="text-end">@((totalCutArea / 1_000_000.0).ToString("0.000"))</td>
+                <td class="text-end">@(totalSheetArea > 0 ? (totalCutArea * 100.0 / totalSheetArea).ToString("0.0") : "0.0")</td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<div class="text-left">
+    <a name="wrong"></a>
+    <p class="h3">Неправильные детали</p>
+    @if (Model.WrongSheets == null || !Model.WrongSheets.Any())
+    {
+        <p class="text-muted">Негабаритных деталей нет.</p>
+    }
+    else
+    {
+        <p class="info">Перечисленные ниже детали не соответствуют размерам листа.
+        Уточните размер деталей либо измените размер листа.</p>
+        <table class="table table-sm table-bordered">
+            <thead>
+                <tr>
+                    <th>Название</th>
+                    <th class="text-end">Ширина, мм</th>
+                    <th class="text-end">Длина/высота, мм</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var c in Model.WrongSheets)
+            {
+                <tr>
+                    <td>@c.Name</td>
+                    <td class="text-end">@c.Size.Width</td>
+                    <td class="text-end">@c.Size.Height</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

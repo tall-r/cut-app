@@ -1,53 +1,46 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Web;
 using System.ComponentModel;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Microsoft.AspNetCore.Hosting;
 using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
+using Cut.Data;
+using Microsoft.AspNetCore.Http;
 
 namespace Cut.Web.Models
 {
     public class FileModel
     {
-        [Required]
-        public IFormFile  File { get; set; }
+        [Required(ErrorMessage = "Выберите CSV-файл")]
+        public IFormFile File { get; set; }
     }
 
     public class SheetFileModel
     {
-        public SheetFileModel(bool allowRotation, int width, int height) 
+        public const long MaxFileSize = 5 * 1024 * 1024;
+
+        public SheetFileModel(bool allowRotation, int width, int height)
         {
             this.AllowRotation = allowRotation;
             this.SheetHeight = height;
             this.SheetWidth = width;
         }
 
-        public SheetFileModel(): this(false, 1250, 2500) {
-
+        public SheetFileModel()
+            : this(false, 1250, 2500)
+        {
         }
 
-//        [DefaultValue(2500)]
-        [Range(100,5000)]
+        [Range(100, 5000, ErrorMessage = "Высота/длина листа должна быть от 100 до 5000 мм")]
         public int SheetHeight { get; set; }
-        
-//        [DefaultValue(1250)]
-        [Range(100,5000)]
+
+        [Range(100, 5000, ErrorMessage = "Ширина листа должна быть от 100 до 5000 мм")]
         public int SheetWidth { get; set; }
-        
-        public Cut.Data.Size SheetSize { 
-            get { return new Cut.Data.Size(this.SheetWidth, this.SheetHeight); }  
+
+        public Size SheetSize {
+            get { return new Size(this.SheetWidth, this.SheetHeight); }
         }
 
         [DefaultValue(false)]
         public bool AllowRotation { get; set; }
 
-        [Required]
-        public IFormFile  File { get; set; }
+        [Required(ErrorMessage = "Выберите CSV-файл")]
+        public IFormFile File { get; set; }
     }
 }

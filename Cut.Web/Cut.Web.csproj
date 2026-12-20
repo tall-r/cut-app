@@ -4,14 +4,10 @@
     <ProjectReference Include="..\Cut.Data\Cut.Data.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="System.Text.Json">
-      <Version>6.0.3</Version>
-    </PackageReference>
-  </ItemGroup>
-
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
 
 </Project>

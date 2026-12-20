@@ -1,48 +1,41 @@
-/*
- * Created by VSCode.
- * User: Tall
- * Date: 15.10.2021
- * Time: 17:40
- */
-
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
 using System.Text.Json.Serialization;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 
 namespace Cut.Data
 {
     /// <summary>
-    /// Описывает деталь
+    /// Описывает деталь листового раскроя.
     /// </summary>
     public class SheetCut
     {
+        public const int MaxTotalCuts = 100000;
+
         public SheetCut(string name, Size size)
         {
+            if (size == null)
+                throw new ArgumentNullException(nameof(size));
             this.Name = name;
             this.Size = size;
         }
 
         public SheetCut()
-            : this("", new Size(0,0)) 
+            : this("", new Size())
         {
-
         }
 
         public SheetCut(string name, int width, int height)
-            :this(name, new Size(width, height)) {
-
+            : this(name, new Size(width, height))
+        {
         }
 
         [JsonPropertyName("name")]
         public string Name { get; set; }
 
         /// <summary>
-        /// Height - длинная сторона листа
+        /// Height - длинная сторона листа/детали.
         /// </summary>
-        /// <value></value>
         [JsonIgnore]
         public Size Size { get; set; }
 
@@ -58,70 +51,100 @@ namespace Cut.Data
             set { this.Size.Width = value; }
         }
 
-
         public void SwapSize() {
-            int h = this.Size.Height;
-            this.Size.Height = this.Size.Width;
-            this.Size.Width = h;
+            this.Size.Swap();
         }
 
         public override string ToString()
         {
-            return this.Name;
+            return string.IsNullOrEmpty(this.Name)
+                ? $"{this.Width}x{this.Height}"
+                : this.Name;
         }
 
-        // public Dictionary<string,string> AsJsonData() {
-        //     Dictionary<string,string> res = new Dictionary<string, string>();
-        //     res["name"] = this.Name;
-        //     res["height"] = this.Size.Height.ToString();
-        //     res["width"] = this.Size.Width.ToString();
-
-        //     return res;
-        // } 
-
-        public static IList<SheetCut> LoadCuts(System.IO.Stream stream, System.Text.Encoding enc, ILogger logger){
-            IList<SheetCut> cuts = new List<SheetCut>();
+        public static IList<SheetCut> LoadCuts(System.IO.Stream stream, System.Text.Encoding enc = null)
+        {
+            var cuts = new List<SheetCut>();
             if (stream == null)
                 return cuts;
 
-            if (enc == null)
-                enc = System.Text.Encoding.UTF8;
-            
-            using(System.IO.StreamReader sr = new System.IO.StreamReader(stream, enc)) {
-  				string firstLine = sr.ReadLine();
-                if (string.IsNullOrEmpty(firstLine)) {
-                    while (!string.IsNullOrEmpty(firstLine)) {
-                        firstLine = sr.ReadLine();
-                    }
+            var doc = CsvUtils.Read(stream, enc);
+            if (doc.Records.Count == 0 && !doc.HasColumn("Name"))
+            {
+                // Пустой файл — пустой список деталей, без падения.
+                return cuts;
+            }
+
+            doc.RequireColumns("Name", "Width", "Qty");
+            doc.RequireAnyColumn("длины/высоты детали", "Length", "Height");
+
+            var errors = new List<string>();
+            foreach (var record in doc.Records)
+            {
+                string name = record.GetValue("Name")?.Trim() ?? "";
+                string widthText = record.GetValue("Width");
+                string lengthText = record.GetValue("Length") ?? record.GetValue("Height");
+                string qtyText = record.GetValue("Qty");
+                int rowErrorsBefore = errors.Count;
+
+                if (!TryParsePositiveInt(widthText, out int width))
+                {
+                    errors.Add($"Строка {record.LineNumber}: ширина \"{widthText}\" должна быть целым числом больше 0.");
                 }
-				List<string> fields = new List<string>(firstLine.Split(','));
-                logger.LogDebug("Loading field names from first line: ({0})", firstLine);
-                logger.LogDebug("Found fields are: [{0} - {1} - {2} - {3}]", fields.ToArray());
-				//fields.AddRange();
-				
-				while (!sr.EndOfStream){
-					string buf = sr.ReadLine();
-                    logger.LogDebug("Loading values: ({0})", buf);
-					string[] values = buf.Split(',');
+                if (!TryParsePositiveInt(lengthText, out int length))
+                {
+                    errors.Add($"Строка {record.LineNumber}: длина/высота \"{lengthText}\" должна быть целым числом больше 0.");
+                }
+                if (!TryParseNonNegativeInt(qtyText, out int qty))
+                {
+                    errors.Add($"Строка {record.LineNumber}: количество \"{qtyText}\" должно быть целым числом >= 0.");
+                }
+                if (qty > 0 && (long)cuts.Count + qty > MaxTotalCuts)
+                {
+                    errors.Add($"Строка {record.LineNumber}: превышен допустимый лимит деталей ({MaxTotalCuts}).");
+                    break;
+                }
 
-                    string name = values[fields.IndexOf("Name")];
-                    int qty = 0;
-                    if (!int.TryParse(values[fields.IndexOf("Qty")], out qty)) {
-                        qty = 0;
-                    }
+                if (errors.Count > rowErrorsBefore)
+                    continue;
 
-                    int width = Convert.ToInt32(values[fields.IndexOf("Width")]);
-                    int length = Convert.ToInt32(values[fields.IndexOf("Length")]);
-
-                    for (int i=1; i <= qty; i++) {
-                        SheetCut cut = new SheetCut(name, width, length);
-                        logger.LogDebug("Adding new SheetCut {0}", cut.Name);
-                        cuts.Add(cut);
-                    }
+                for (int i = 0; i < qty; i++)
+                {
+                    cuts.Add(new SheetCut(name, width, length));
                 }
             }
 
+            if (errors.Count > 0)
+                throw new CsvDataException("Не удалось прочитать список деталей из CSV:", errors);
+
             return cuts;
+        }
+
+        internal static bool TryParsePositiveInt(string text, out int value)
+        {
+            if (TryParseInt(text, out value) && value > 0)
+                return true;
+            value = 0;
+            return false;
+        }
+
+        internal static bool TryParseNonNegativeInt(string text, out int value)
+        {
+            if (TryParseInt(text, out value) && value >= 0)
+                return true;
+            value = 0;
+            return false;
+        }
+
+        internal static bool TryParseInt(string text, out int value)
+        {
+            if (!string.IsNullOrWhiteSpace(text) &&
+                int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                return true;
+            }
+            value = 0;
+            return false;
         }
     }
 }

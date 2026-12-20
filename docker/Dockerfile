@@ -1,25 +1,22 @@
-
-# https://hub.docker.com/_/microsoft-dotnet
-FROM mcr.microsoft.com/dotnet/sdk:6.0-focal AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
 
-# copy csproj and restore as distinct layers
-COPY *.sln .
-COPY Cut.Data/*.csproj ./Cut.Data/
-COPY Cut.Web/*.csproj ./Cut.Web/
-RUN dotnet restore -r linux-x64 /p:PublishReadyToRun=true
+# restore dependencies
+COPY Cut.Data/Cut.Data.csproj Cut.Data/
+COPY Cut.Web/Cut.Web.csproj Cut.Web/
+RUN dotnet restore Cut.Web/Cut.Web.csproj
 
-# copy everything else and build app
-COPY Cut.Data/. ./Cut.Data/
-COPY Cut.Web/. ./Cut.Web/
-WORKDIR /source/Cut.Web
-RUN dotnet publish -c release -o /app -r linux-x64 --self-contained true --no-restore /p:PublishTrimmed=true /p:PublishReadyToRun=true /p:PublishSingleFile=true
+# build app
+COPY Cut.Data/ Cut.Data/
+COPY Cut.Web/ Cut.Web/
+RUN dotnet publish Cut.Web/Cut.Web.csproj -c Release -o /app --no-restore
 
 # final stage/image
-FROM mcr.microsoft.com/dotnet/runtime-deps:6.0-focal-amd64
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
 
+ENV ASPNETCORE_URLS=http://+:80
 EXPOSE 80
 
-ENTRYPOINT ["./Cut.Web"]
+ENTRYPOINT ["dotnet", "Cut.Web.dll"]

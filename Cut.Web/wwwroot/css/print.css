@@ -1,4 +1,3 @@
-
 .pb-bn {
     page-break-before: avoid;
 }
@@ -9,4 +8,67 @@
 
 .pb-in {
     page-break-inside: avoid;
+}
+
+.sheet-svg {
+    width: 100%;
+    height: auto;
+    max-height: 250mm;
+    display: block;
+    background: #ffffff;
+}
+
+.sheet-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 8px;
+}
+
+.sheet-card-header {
+    margin-bottom: 6px;
+    font-size: 1.05rem;
+}
+
+@media print {
+    .no-print,
+    header,
+    footer,
+    .navbar {
+        display: none !important;
+    }
+
+    body {
+        margin: 0;
+        color: #000;
+    }
+
+    .container,
+    main {
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .sheet-card {
+        page-break-inside: avoid;
+        break-inside: avoid;
+        page-break-before: always;
+        border: none;
+        padding: 0;
+        margin-bottom: 0;
+    }
+
+    .sheet-card:first-of-type {
+        page-break-before: auto;
+    }
+
+    .sheet-svg {
+        max-height: 240mm;
+    }
+
+    a {
+        color: #000;
+        text-decoration: none;
+    }
 }

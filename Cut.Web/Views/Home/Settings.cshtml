@@ -5,27 +5,31 @@
 
 <div class="text-left">
     <p class="h2 text-center">@ViewData["Title"]</p>
-    <blockquote class="blockquote pl-2"><em>Внимание! Настройки будут сохраненны в куки.</em></blockquote>
+    <blockquote class="blockquote pl-2"><em>Внимание! Настройки будут сохранены в cookie.</em></blockquote>
 @using(Html.BeginForm("SaveSettings", "Home", null, FormMethod.Post, null, new { @class = "row g-3"} )) {
+    @Html.AntiForgeryToken()
+    @Html.ValidationSummary(true, "", new { @class = "text-danger" })
     <div class="col-md-9">
         @Html.LabelFor(m => m.BladeWidth, "Толщина диска пилы (мм)", new { @class = "form-label" } ) 
     </div>
-    <div class="col-md-3" style="width:60px;">
+    <div class="col-md-3" style="width:90px;">
         @Html.EditorFor(m => m.BladeWidth, null, new { @class = "form-control"})
+        @Html.ValidationMessageFor(m => m.BladeWidth)
     </div>
     <div class="col-md-9">
-        @Html.LabelFor(m => m.MaxCutOff, "Максимально допустимый остаток доски при распиле (мм)", new { @class = "form-label" }) 
+        @Html.LabelFor(m => m.MaxCutOff, "Максимально допустимый остаток доски/листа при распиле (мм)", new { @class = "form-label" }) 
     </div>
-    <div class="col-md-3" style="width:60px;">
+    <div class="col-md-3" style="width:90px;">
         @Html.EditorFor(m => m.MaxCutOff, null, new { @class = "form-control" })
+        @Html.ValidationMessageFor(m => m.MaxCutOff)
     </div>
     <div class="col-md-9">
         @Html.LabelFor(m => m.DefaultPlankLength, "Стандартная длина доски (мм)", new { @class = "form-label" } )
     </div>
-    <div class="col-md-3" style="width:60px;">
+    <div class="col-md-3" style="width:90px;">
         @Html.EditorFor(m => m.DefaultPlankLength, null, new { @class = "form-control" })
+        @Html.ValidationMessageFor(m => m.DefaultPlankLength)
     </div>
     <div class="col-md-12 text-center"><button type="submit" class="btn btn-primary">Сохранить</button></div>
 }
 </div>
-

@@ -1,2 +1,35 @@
 # cut-app
-Simple web-app to create cut lists for plates and sheets. Used dimensions - millimetres.
+
+Веб-приложение для подготовки карт распила досок и листовых материалов (фанера, OSB, ЛДСП и т.п.).
+Размеры — в миллиметрах.
+
+## Возможности
+
+- **Распил досок** — 1D-раскрой с учётом толщины пропила, библиотекой типовых сечений (`Cut.Web/wwwroot/plank-lib.xml`) и расчётом объёма.
+- **Распил листов** — 2D-раскрой листов рядами и подлистами, с опциональным поворотом деталей, SVG-визуализацией карты, сводной таблицей и списком негабаритных деталей.
+- Импорт CSV (разделители `,` или `;`, кавычки, BOM, пустые строки, проверка ошибок по строкам).
+
+## Форматы CSV
+
+Доски: `Width,Height,Name,Length,Qty`
+
+Листы: `Width,Length,Name,Qty`
+
+## Запуск
+
+```bash
+dotnet run --project Cut.Web
+```
+
+## Тесты
+
+```bash
+dotnet test
+```
+
+## Docker
+
+```bash
+docker build -f docker/Dockerfile -t cut-app .
+docker run --rm -p 8080:80 cut-app
+```

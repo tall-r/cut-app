@@ -1,34 +1,24 @@
-﻿/*
- * Created by SharpDevelop.
- * User: Tall
- * Date: 10.07.2017
- * Time: 23:59
- * 
- * To change this template use Tools | Options | Coding | Edit Standard Headers.
- */
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Linq.Expressions;
-using System.Xml.Linq;
+using System.Text;
 
 namespace Cut.Data
 {
-	/// <summary>
-	/// Description of Util.
-	/// </summary>
 	public static class PlankUtils
 	{
+		public const int MaxTotalCuts = 100000;
+
 		public static bool Between(this int value, int min, int max) {
 			return ((value >= min) && (value <= max));
 		}
-		
 		
 		public static List<PlankSet> GetPlankSets(IEnumerable<Cut> cuts, int plankLength){
 			var sizes = new List<Size>();
 			foreach(Cut c in cuts){
 				if (!sizes.Contains(c.PlankSize))
-					sizes.Add (c.PlankSize);
+					sizes.Add(c.PlankSize);
 			}
 			
 			var plankSets = new List<PlankSet>();
@@ -48,94 +38,158 @@ namespace Cut.Data
 		}
 		
 		public static void CalculatePlankSet(Settings s, PlankSet plankSet, IEnumerable<Cut> cuts){
-			
-			var cutList = GetUnusedCuts(cuts, plankSet.PlankSize, 1, plankSet.PlankLength);
-			
-			while (cutList.Count() > 0) {
-				
+			var allCuts = cuts as IList<Cut> ?? cuts.ToList();
+
+			while (true) {
+				var remaining = GetUnusedCuts(allCuts, plankSet.PlankSize, 1, plankSet.PlankLength).ToList();
+				if (remaining.Count == 0)
+					break;
+
 				Plank p = plankSet.AddPlank();
-				
-				while (true){
-					int unusedLen = p.GetUnusedLength(s.BladeWidth);
-					if (unusedLen.Between(0, s.MaxCutOff - 1))
+				int safety = 0;
+
+				while (true) {
+					if (p.Cuts.Count > 0 && p.GetUnusedLength(s.BladeWidth) <= s.MaxCutOff)
 						break;
-					
-					cutList = GetUnusedCuts(cuts, plankSet.PlankSize, 1, unusedLen);
-					if (cutList.Count() > 0)
-						p.AddCut(cutList.First());
-					else
+
+					int available = p.GetAvailableLength(s.BladeWidth);
+					if (available <= 0)
+						break;
+
+					var cut = GetUnusedCuts(allCuts, plankSet.PlankSize, 1, available).FirstOrDefault();
+					if (cut == null)
+						break;
+
+					p.AddCut(cut);
+
+					// Защита от зацикливания на всякий случай: на одну доску не может попасть
+					// больше отрезков, чем помещается даже при нулевой длине.
+					if (++safety > plankSet.PlankLength + 1)
 						break;
 				}
-				
-				cutList = GetUnusedCuts(cuts, plankSet.PlankSize, 1, plankSet.PlankLength);
+
+				if (p.Cuts.Count == 0)
+				{
+					// Сюда попасть не должны: если остались детали, первая обязана поместиться.
+					plankSet.Planks.Remove(p);
+					break;
+				}
 			}
-			//plankSet.Planks = plankSet.Planks.OrderBy(p => p.Cuts[0]);
 		}
-		
+
+		public static int ResolvePlankLength(Settings cfg, PlankLib lib, Size plankSize)
+		{
+			var libItem = lib != null ? lib.FindItem(plankSize) : null;
+			if (libItem != null && libItem.Length > 0)
+				return libItem.Length;
+			return cfg.DefaultPlankLength;
+		}
+
 		public static IEnumerable<PlankSet> GenerateCutList(Settings cfg, PlankLib lib, IEnumerable<Cut> cuts){
-			List<PlankSet> plankSets = PlankUtils.GetPlankSets(cuts, cfg.DefaultPlankLength);
+			return GenerateCutList(cfg, lib, cuts, out _);
+		}
+
+		public static IEnumerable<PlankSet> GenerateCutList(Settings cfg, PlankLib lib, IEnumerable<Cut> cuts, out IList<Cut> invalidCuts){
+			var allCuts = cuts.ToList();
+			invalidCuts = new List<Cut>();
+			var validCuts = new List<Cut>();
+
+			foreach (var cut in allCuts)
+			{
+				int plankLength = ResolvePlankLength(cfg, lib, cut.PlankSize);
+				if (cut.Length <= 0 || cut.Length > plankLength)
+				{
+					invalidCuts.Add(cut);
+				}
+				else
+				{
+					validCuts.Add(cut);
+				}
+			}
+
+			if (validCuts.Count == 0)
+				return new List<PlankSet>();
+
+			List<PlankSet> plankSets = PlankUtils.GetPlankSets(validCuts, cfg.DefaultPlankLength);
 			
 			foreach (var ps in plankSets) {
-				
-				var libItem = lib.FindItem(ps.PlankSize);
+				var libItem = lib != null ? lib.FindItem(ps.PlankSize) : null;
 				if (libItem != null) {
-					
 					ps.LibItem = libItem;
-					ps.PlankLength = libItem.Length;
+					if (libItem.Length > 0)
+						ps.PlankLength = libItem.Length;
 				}
 				
-				PlankUtils.CalculatePlankSet(cfg, ps, cuts);
+				PlankUtils.CalculatePlankSet(cfg, ps, validCuts);
 			}
 			
 			return plankSets;
 		}
 		
-		public static IEnumerable<Cut> LoadCuts(string fileName, System.Text.Encoding enc){
-			using (System.IO.FileStream fs = new System.IO.FileStream(fileName, System.IO.FileMode.Open)) {
+		public static IEnumerable<Cut> LoadCuts(string fileName, Encoding enc){
+			using (System.IO.FileStream fs = new System.IO.FileStream(fileName, System.IO.FileMode.Open, System.IO.FileAccess.Read)) {
 				return LoadCuts(fs, enc);
 			}
 		}
 
-		public static IEnumerable<Cut> LoadCuts(System.IO.Stream stream, System.Text.Encoding enc) {
+		public static IEnumerable<Cut> LoadCuts(System.IO.Stream stream, Encoding enc = null) {
 			List<Cut> list = new List<Cut>();
-			
-			using(System.IO.StreamReader sr = new System.IO.StreamReader(stream, enc)){
-				string firstLine = sr.ReadLine();
-				List<string> fields = new List<string>();
-				fields.AddRange(firstLine.Split(','));
-				
-				while (!sr.EndOfStream){
-					string buf = sr.ReadLine();
-					string[] values = buf.Split(',');
-					
-					Size plankSize = new Size();
-					plankSize.Width = Convert.ToInt32(values[fields.IndexOf("Width")]);
-					plankSize.Height = Convert.ToInt32(values[fields.IndexOf("Height")]);
-					
-					string name = values[fields.IndexOf("Name")];
-					int cutLength = Convert.ToInt32(values[fields.IndexOf("Length")]);
-					int qty = Convert.ToInt32(values[fields.IndexOf("Qty")]);
-					
-					for(int i = 0; i < qty; i++)
-					{
-						Cut c = new Cut();
-						c.Name = name;
-						c.Length = cutLength;
-						c.PlankSize = plankSize;
-						
-						list.Add(c);
-					}
+			if (stream == null)
+				return list;
+
+			var doc = CsvUtils.Read(stream, enc ?? Encoding.UTF8);
+			if (doc.Records.Count == 0 && !doc.HasColumn("Name"))
+				return list;
+
+			doc.RequireColumns("Width", "Height", "Name", "Length", "Qty");
+
+			var errors = new List<string>();
+			foreach (var record in doc.Records)
+			{
+				string name = record.GetValue("Name")?.Trim() ?? "";
+				string widthText = record.GetValue("Width");
+				string heightText = record.GetValue("Height");
+				string lengthText = record.GetValue("Length");
+				string qtyText = record.GetValue("Qty");
+				int rowErrorsBefore = errors.Count;
+
+				if (!SheetCut.TryParsePositiveInt(widthText, out int width))
+					errors.Add($"Строка {record.LineNumber}: ширина доски \"{widthText}\" должна быть целым числом больше 0.");
+				if (!SheetCut.TryParsePositiveInt(heightText, out int height))
+					errors.Add($"Строка {record.LineNumber}: высота доски \"{heightText}\" должна быть целым числом больше 0.");
+				if (!SheetCut.TryParsePositiveInt(lengthText, out int length))
+					errors.Add($"Строка {record.LineNumber}: длина детали \"{lengthText}\" должна быть целым числом больше 0.");
+				if (!SheetCut.TryParseNonNegativeInt(qtyText, out int qty))
+					errors.Add($"Строка {record.LineNumber}: количество \"{qtyText}\" должно быть целым числом >= 0.");
+
+				if (qty > 0 && (long)list.Count + qty > MaxTotalCuts)
+				{
+					errors.Add($"Строка {record.LineNumber}: превышен допустимый лимит деталей ({MaxTotalCuts}).");
+					break;
+				}
+
+				if (errors.Count > rowErrorsBefore)
+					continue;
+
+				Size plankSize = new Size(width, height);
+				for (int i = 0; i < qty; i++)
+				{
+					Cut c = new Cut();
+					c.Name = name;
+					c.Length = length;
+					c.PlankSize = plankSize;
+					list.Add(c);
 				}
 			}
+
+			if (errors.Count > 0)
+				throw new CsvDataException("Не удалось прочитать список деталей из CSV:", errors);
+
 			return list;
 		}
 
-		public static IEnumerable<Cut> LoadCuts(System.IO.Stream stream) {
-			return LoadCuts(stream, System.Text.Encoding.UTF8);
-		}
-		
 		public static IEnumerable<Cut> LoadCuts(string fileName){
-			return LoadCuts(fileName, System.Text.Encoding.GetEncoding(1251));
+			return LoadCuts(fileName, Encoding.GetEncoding(1251));
 		}
 	}
 }

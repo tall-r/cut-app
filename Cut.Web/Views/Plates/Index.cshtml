@@ -8,7 +8,7 @@
 </div>
 <div class="text-left">
     <p>Подготовьте файл со списком стоек, балок и прочего в формате CSV следующего вида:<br/>
-    <span style="padding-left: 5em;">"Width","Height","Name","Length","Qty"</span><br/>
+    <span style="padding-left: 5em;">Width,Height,Name,Length,Qty</span><br/>
     где:<br/>
     <ul>
         <li><strong>Width</strong> - ширина доски/бруска на ребре, например 50</li>
@@ -18,13 +18,14 @@
         <li><strong>Qty</strong> - количество элементов, например 40 стоек одного размера</li>
     </ul>
     </p>
-    <p>Совет: <i>Подотовьте файл в Excel, а затем сохраните его как CSV-файл в кодировке UTF-8.</i></p>
+    <p>Совет: <i>Подготовьте файл в Excel, а затем сохраните его как CSV-файл в кодировке UTF-8. Поддерживаются разделители «,» и «;», кавычки вокруг значений и BOM.</i></p>
 </div>    
 
 <div class="container">
 @using ( Html.BeginForm("CutList", "Plates", null, FormMethod.Post, null, new { @enctype = "multipart/form-data"}) ) {
+    @Html.AntiForgeryToken()
     <div class="row">
-        <div class="col-md-9">@Html.TextBoxFor(m => m.File, null, new { @class = "form-control", @type="file"})</div>
+        <div class="col-md-9">@Html.TextBoxFor(m => m.File, null, new { @class = "form-control", @type="file", accept=".csv,text/csv"})@Html.ValidationMessageFor(m => m.File)</div>
         <div class="col-md-3"><button type="submit" class="btn btn-primary">Загрузить</button></div>
     </div>
 }

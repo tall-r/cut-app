@@ -1,66 +1,61 @@
-﻿/*
- * Created by SharpDevelop.
- * User: Tall
- * Date: 10.07.2017
- * Time: 21:15
- * 
- * To change this template use Tools | Options | Coding | Edit Standard Headers.
- */
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace Cut.Data
 {
 	/// <summary>
-	/// Description of Plank.
-	/// Доска, из которой делают отрезки
+	/// Доска, из которой делают отрезки.
 	/// </summary>
 	public class Plank
 	{
 		public Plank(PlankSet plankSet)
 		{
 			if (plankSet == null)
-				throw new ArgumentNullException("plankSet");
+				throw new ArgumentNullException(nameof(plankSet));
 			
 			this.PlankSet = plankSet;
 			this.Length = plankSet.PlankLength;
-			
 			this.Cuts = new List<Cut>();
-			
 		}
 		
 		/// <summary>
 		/// Набор досок одного размера
 		/// </summary>
-		/// <value></value>
 		public PlankSet PlankSet { get; private set; }
 		
 		/// <summary>
 		/// Длина доски
 		/// </summary>
-		/// <value></value>
 		public int Length { get; set; }
 		
 		public long Volume {
-			get { return this.Length * this.PlankSet.PlankSize.Width * this.PlankSet.PlankSize.Height; }
+			get { return (long)this.Length * this.PlankSet.PlankSize.Width * this.PlankSet.PlankSize.Height; }
 		}
 
 		public long AVolume {
-			get { return (this.PlankSet.LibItem != null ? this.Length * this.PlankSet.LibItem.AWidth * this.PlankSet.LibItem.AHeight : 0);}
+			get { return (this.PlankSet.LibItem != null ? (long)this.Length * this.PlankSet.LibItem.AWidth * this.PlankSet.LibItem.AHeight : 0); }
 		}
 		
 		/// <summary>
 		/// Список отрезков
 		/// </summary>
-		/// <value></value>
 		public List<Cut> Cuts { get; private set; }
 		
 		public void AddCut(Cut cut){
+			if (cut == null)
+				throw new ArgumentNullException(nameof(cut));
 			cut.Plank = this;
 			this.Cuts.Add(cut);
 		}
-		
-		public int GetUsedLength (int bladeWidth) {
+
+		/// <summary>
+		/// Занятая длина: сумма длин отрезков и пропилов между ними.
+		/// Для пустой доски — 0.
+		/// </summary>
+		public int GetUsedLength(int bladeWidth) {
+			if (this.Cuts.Count == 0)
+				return 0;
+
 			int res = 0;
 			foreach(Cut c in this.Cuts){
 				res += c.Length + bladeWidth;
@@ -68,9 +63,23 @@ namespace Cut.Data
 			
 			return res - bladeWidth;
 		}
-		
+
+		/// <summary>
+		/// Сколько полезной длины доски реально осталось после размещённых отрезков
+		/// с учётом пропила, который потребуется для отделения следующего отрезка.
+		/// </summary>
 		public int GetUnusedLength(int bladeWidth) {
-			return this.Length - this.GetUsedLength(bladeWidth);
+			if (this.Cuts.Count == 0)
+				return this.Length;
+			int unused = this.Length - this.GetUsedLength(bladeWidth) - bladeWidth;
+			return Math.Max(0, unused);
+		}
+
+		/// <summary>
+		/// Максимальная длина следующего отрезка, который можно разместить.
+		/// </summary>
+		public int GetAvailableLength(int bladeWidth) {
+			return this.GetUnusedLength(bladeWidth);
 		}
 	}
 }

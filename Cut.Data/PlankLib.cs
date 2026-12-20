@@ -34,11 +34,10 @@ namespace Cut.Data
 		public List<PlankLibItem> Items { get; set; }
 		
 		public PlankLibItem FindItem(Size size){
-			if (this.Items.Count == 0) return null;
-			
+			if (size == null || this.Items == null || this.Items.Count == 0) return null;
 
 			var list = this.Items.Where(x => (x.Width == size.Width && x.Height == size.Height));
-			return (list !=null && (list.Count() > 0)) ? list.First() : null;
+			return list.FirstOrDefault();
 		}
 		
 		public static PlankLib LoadLib(string fileName, Settings cfg){

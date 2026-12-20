@@ -1,18 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
-using System.Threading.Tasks;
+using Cut.Data;
+using Cut.Data.Sheets;
+using Cut.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Cut.Web.Models;
-using Cut.Data;
-using System.Text.Json;
-//using System.Web.Mvc.Html;
 
 namespace Cut.Web.Controllers
 {
-    //[Route("[controller]")]
     public class SheetsController : Controller
     {
         private readonly ILogger<SheetsController> _logger;
@@ -29,133 +25,86 @@ namespace Cut.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Index([Bind("SheetWidth,SheetHeight,AllowRotation,File")] SheetFileModel sheetModel) {
-            if (ModelState.IsValid) {
-                // _context.Add(sheetModel);
-                // await _context.SavechangesAsync();
-                return View(sheetModel);
-            }
-
+        public IActionResult Index([Bind("SheetWidth,SheetHeight,AllowRotation,File")] SheetFileModel sheetModel)
+        {
             return View(sheetModel);
         }
 
-
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult CutList([Bind("SheetWidth,SheetHeight,AllowRotation,File")] SheetFileModel model) {
-            if (!ModelState.IsValid || model.SheetHeight < model.SheetWidth) {
-                return Error("Sheet's width is great then its height.");
+        public IActionResult SheetList([Bind("SheetWidth,SheetHeight,AllowRotation,File")] SheetFileModel model)
+        {
+            if (!ModelState.IsValid)
+            {
+                string errors = string.Join(" ", ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .Where(m => !string.IsNullOrWhiteSpace(m)));
+                return Error(string.IsNullOrWhiteSpace(errors)
+                    ? "Проверьте параметры листа и загруженный файл."
+                    : errors);
             }
-            
-            Settings cfg = new Settings();
-            if (HttpContext.Request.Cookies.ContainsKey("cut-settings")) {
-                string jsonST = HttpContext.Request.Cookies["cut-settings"];
-                cfg = JsonSerializer.Deserialize<Cut.Data.Settings>(jsonST);
+
+            if (model.SheetHeight < model.SheetWidth)
+                return Error("Высота/длина листа должна быть больше либо равна ширине листа.");
+
+            if (model.File == null || model.File.Length == 0)
+                return Error("Файл не выбран или пуст.");
+            if (model.File.Length > SheetFileModel.MaxFileSize)
+                return Error("Файл слишком большой (максимум 5 МБ).");
+
+            Settings cfg = SettingsCookie.Load(HttpContext);
+            Size sheetSize = new Size(model.SheetWidth, model.SheetHeight);
+
+            try
+            {
+                IList<SheetCut> cuts;
+                using (var stream = model.File.OpenReadStream())
+                {
+                    cuts = Cut.Data.SheetCut.LoadCuts(stream, System.Text.Encoding.UTF8);
+                }
+                _logger.LogDebug("{0} cuts loaded from file", cuts.Count);
+
+                if (cuts.Count == 0)
+                    return Error("В загруженном файле не найдено ни одной детали.");
+
+                IList<SheetCut> wrongCuts = CutWorker.InvalidCuts(cuts, sheetSize, model.AllowRotation).ToList();
+                IList<SheetCut> validCuts = cuts.Where(c => !wrongCuts.Contains(c)).ToList();
+                _logger.LogDebug("WrongCuts count is {0}.", wrongCuts.Count);
+
+                IList<SheetContainer> sheets = CutWorker.PrepareSheets(validCuts, sheetSize, cfg, model.AllowRotation);
+
+                var cutModel = new SheetList
+                {
+                    MaxCutOff = cfg.MaxCutOff,
+                    BladeWidth = cfg.BladeWidth,
+                    SheetSize = model.SheetSize,
+                    Sheets = sheets,
+                    WrongSheets = wrongCuts
+                };
+
+                return View(cutModel);
             }
-            else {
-                cfg.MaxCutOff = 20;
+            catch (CsvDataException ex)
+            {
+                return Error(ex.GetUserMessage());
             }
-
-            IList<SheetCut> cuts = Cut.Data.SheetCut.LoadCuts(model.File.OpenReadStream(), System.Text.Encoding.UTF8, _logger);
-
-            IList<SheetCut> wrongCuts = new List<SheetCut>();
-
-            IList<Sheet> sheets = SheetUtils.GenerateSheets(cuts, wrongCuts, model.SheetSize, model.AllowRotation, cfg);
-
-            var cutModel = new SheetCutsModel();
-            cutModel.SheetSize = model.SheetSize;
-            cutModel.Sheets = sheets;
-            cutModel.WrongSheets = wrongCuts;
-
-            return View(cutModel);
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to build sheet cut map");
+                return Error("Не удалось выполнить расчёт: " + ex.Message);
+            }
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error(string message = null)
         {
-            ErrorViewModel em = new ErrorViewModel(){
+            ErrorViewModel em = new ErrorViewModel
+            {
                 RequestId = HttpContext.TraceIdentifier,
                 Message = message
             };
             return View("Error", em);
-        }
-
-        public IActionResult Sheets() {
-            List<SheetCut> list = new List<SheetCut>();
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K1", new Size(600,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K2", new Size(800,600)));
-            list.Add(new SheetCut("K3", new Size(1200,600)));
-            list.Add(new SheetCut("K3", new Size(1200,600)));
-            list.Add(new SheetCut("K3", new Size(1200,600)));
-            list.Add(new SheetCut("K3", new Size(1200,600)));
-            list.Add(new SheetCut("K4", new Size(400,600)));
-            list.Add(new SheetCut("K4", new Size(400,600)));
-            list.Add(new SheetCut("K4", new Size(400,600)));
-            list.Add(new SheetCut("K4", new Size(400,600)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K5", new Size(600,100)));
-            list.Add(new SheetCut("K6", new Size(800,100)));
-            list.Add(new SheetCut("K6", new Size(800,100)));
-            list.Add(new SheetCut("K6", new Size(800,100)));
-            list.Add(new SheetCut("K6", new Size(800,100)));
-            list.Add(new SheetCut("K7", new Size(1200,100)));
-            list.Add(new SheetCut("K7", new Size(1200,100)));
-            list.Add(new SheetCut("K7", new Size(1200,100)));
-            list.Add(new SheetCut("K7", new Size(1200,100)));
-            list.Add(new SheetCut("K8", new Size(400,100)));
-            list.Add(new SheetCut("K8", new Size(400,100)));
-            list.Add(new SheetCut("K8", new Size(400,100)));
-            list.Add(new SheetCut("K8", new Size(400,100)));
-            List<SheetCut> wrongCuts = new List<SheetCut>();
-            Size size = new Size(1220, 2440);
-            bool rotaAllowed = true;
-
-            Settings cfg = new Settings();
-            if (HttpContext.Request.Cookies.ContainsKey("cut-settings")) {
-                string jsonST = HttpContext.Request.Cookies["cut-settings"];
-                cfg = JsonSerializer.Deserialize<Cut.Data.Settings>(jsonST);
-            }
-
-            cfg.MaxCutOff = 20;
-
-            var data = SheetUtils.GenerateSheets(list, wrongCuts, size, rotaAllowed, cfg);
-            Response.ContentType = "application/json";
-            var respData = new {
-                bladeWidth = cfg.BladeWidth,
-                maxCutOff = cfg.MaxCutOff,
-                sheets = data
-            };
-            // Dictionary<string,object> cfgInfo = new Dictionary<string, object>();
-            // cfgInfo["bladeWidth"] = cfg.BladeWidth;
-            // cfgInfo["maxCutOff"] = cfg.MaxCutOff;
-            // List<Dictionary<string,object>> json = new List<Dictionary<string, object>>();
-            // json.Add(cfgInfo);
-            // foreach(var d in data) {
-            //     json.Add(d.AsJsonData());
-            // }
-            return Json(respData);
         }
     }
 }

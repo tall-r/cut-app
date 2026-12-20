@@ -1,0 +1,45 @@
+@model SheetRenderModel
+@using Cut.Data.Sheets
+@{
+    var sheet = Model.Sheet;
+    int y = Model.Y;
+}
+@if (Model.IsRoot)
+{
+    <rect x="0" y="0" width="@sheet.Size.Width" height="@sheet.Size.Height" fill="#ffffff" stroke="#1e293b" stroke-width="4" />
+}
+@foreach (var row in sheet.Rows)
+{
+    int x = Model.X;
+    foreach (var c in row.Containers)
+    {
+        int cw = c.Size.Width;
+        int ch = c.Size.Height;
+        if (c is CutContainer cutContainer)
+        {
+            var cut = cutContainer.Cut;
+            string label = cut != null ? cut.Name : "";
+            int fontSize = Math.Max(20, Math.Min(cw, ch) / 8);
+            <g>
+                <rect x="@x" y="@y" width="@cw" height="@ch" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2" rx="2">
+                    <title>@label (@cw x @ch мм)</title>
+                </rect>
+                @if (cw >= 120 && ch >= 70)
+                {
+                    string encodedLabel = System.Net.WebUtility.HtmlEncode(label);
+                    string svgText = $"<text x=\"{x + cw / 2}\" y=\"{y + ch / 2}\" text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"{fontSize}\" fill=\"#0f172a\" font-family=\"Arial, sans-serif\">"
+                        + $"<tspan x=\"{x + cw / 2}\" dy=\"-0.35em\">{encodedLabel}</tspan>"
+                        + $"<tspan x=\"{x + cw / 2}\" dy=\"1.15em\">{cw} x {ch}</tspan></text>";
+                    @Html.Raw(svgText)
+                }
+            </g>
+        }
+        else if (c is SheetContainer sub)
+        {
+            <rect x="@x" y="@y" width="@cw" height="@row.Size.Height" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="10 6" />
+            @await Html.PartialAsync("_SheetSvg", new SheetRenderModel { Sheet = sub, X = x, Y = y, IsRoot = false })
+        }
+        x += cw + sheet.BladeWidth;
+    }
+    y += row.Size.Height + sheet.BladeWidth;
+}
