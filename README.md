@@ -36,11 +36,12 @@ dotnet test
 
 Образы публикуются в GitHub Container Registry (`ghcr.io`):
 
+Workflow `Docker Image CI` собирает multi-arch образ (manifest list) для
+`linux/amd64` и `linux/arm64` и публикует теги:
+
 ```text
 ghcr.io/tall-r/cut-app:1.0.0
 ghcr.io/tall-r/cut-app:latest
-ghcr.io/tall-r/cut-app:1.0.0-arm64
-ghcr.io/tall-r/cut-app:arm64
 ```
 
 Сборка локально:
